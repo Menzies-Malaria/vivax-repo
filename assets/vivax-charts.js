@@ -53,19 +53,93 @@
     return tip;
   }
 
-  function bindTooltip(selection, htmlFn) {
+  function hideTooltip(tip) {
+    tip.classList.remove("is-visible");
+    tip.removeAttribute("data-pinned");
+    tip.__vivaxPinnedNode = null;
+  }
+
+  function positionTooltip(tip, event, node) {
+    let x = Number(event && event.clientX);
+    let y = Number(event && event.clientY);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) {
+      const box = node.getBoundingClientRect();
+      x = box.left + box.width / 2;
+      y = box.top + box.height / 2;
+    }
+
+    const gap = 12;
+    const maxLeft = Math.max(gap, window.innerWidth - tip.offsetWidth - gap);
+    const maxTop = Math.max(gap, window.innerHeight - tip.offsetHeight - gap);
+    tip.style.left = `${Math.min(Math.max(gap, x + gap), maxLeft)}px`;
+    tip.style.top = `${Math.min(Math.max(gap, y + gap), maxTop)}px`;
+  }
+
+  function bindTooltip(selection, htmlFn, options) {
+    const settings = options || {};
+    const persistent = settings.persistent === true;
     const tip = ensureTooltip();
+    const show = function (event, d, node) {
+      tip.innerHTML = htmlFn(d);
+      tip.classList.add("is-visible");
+      positionTooltip(tip, event, node);
+    };
+
+    if (persistent && !tip.__vivaxDismissHandler) {
+      tip.__vivaxDismissHandler = true;
+      document.addEventListener("click", function () {
+        if (tip.__vivaxPinnedNode) hideTooltip(tip);
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && tip.__vivaxPinnedNode) hideTooltip(tip);
+      });
+    }
+
     selection
       .on("mouseenter", function (event, d) {
-        tip.innerHTML = htmlFn(d);
-        tip.classList.add("is-visible");
+        if (tip.__vivaxPinnedNode && tip.__vivaxPinnedNode !== this) return;
+        show(event, d, this);
       })
       .on("mousemove", function (event) {
-        tip.style.left = `${event.clientX + 12}px`;
-        tip.style.top = `${event.clientY + 12}px`;
+        if (!tip.__vivaxPinnedNode) positionTooltip(tip, event, this);
       })
       .on("mouseleave", function () {
-        tip.classList.remove("is-visible");
+        if (!tip.__vivaxPinnedNode) tip.classList.remove("is-visible");
+      });
+
+    if (!persistent) return;
+
+    selection
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .style("cursor", "pointer")
+      .on("click", function (event, d) {
+        event.stopPropagation();
+        if (tip.__vivaxPinnedNode === this) {
+          hideTooltip(tip);
+          return;
+        }
+        tip.__vivaxPinnedNode = this;
+        tip.setAttribute("data-pinned", "true");
+        show(event, d, this);
+      })
+      .on("focus", function (event, d) {
+        if (!tip.__vivaxPinnedNode) show(event, d, this);
+      })
+      .on("blur", function () {
+        if (!tip.__vivaxPinnedNode) tip.classList.remove("is-visible");
+      })
+      .on("keydown", function (event, d) {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (tip.__vivaxPinnedNode === this) {
+          hideTooltip(tip);
+          return;
+        }
+        tip.__vivaxPinnedNode = this;
+        tip.setAttribute("data-pinned", "true");
+        show(event, d, this);
       });
   }
 
@@ -792,10 +866,11 @@
       .attr("stroke-width", 2.5)
       .attr("d", line);
 
-    const pts = g
-      .selectAll("circle")
+    g
+      .selectAll("circle.case-point")
       .data(series)
       .join("circle")
+      .attr("class", "case-point")
       .attr("cx", (d) => x(d.year))
       .attr("cy", (d) => y(d.value))
       .attr("r", 5)
@@ -803,10 +878,24 @@
       .attr("stroke", "#f7f3ec")
       .attr("stroke-width", 2);
 
+    const hitPoints = g
+      .selectAll("circle.case-point-hit")
+      .data(series)
+      .join("circle")
+      .attr("class", "case-point-hit")
+      .attr("cx", (d) => x(d.year))
+      .attr("cy", (d) => y(d.value))
+      .attr("r", 16)
+      .attr("fill", "transparent")
+      .attr("aria-label", (d) =>
+        `${payload.country}, ${d.year}: ${formatNumber(d.value)} reported cases`
+      );
+
     bindTooltip(
-      pts,
+      hitPoints,
       (d) =>
-        `<strong>${payload.country}</strong><br>${d.year}: ${formatNumber(d.value)} cases`
+        `<strong>${payload.country}</strong><br>${d.year}: ${formatNumber(d.value)} cases`,
+      { persistent: true }
     );
   }
 

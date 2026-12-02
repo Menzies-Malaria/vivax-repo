@@ -40,6 +40,55 @@
   min-height: 300px;
 }
 
+.vivax-chart__interaction-hint {
+  margin: -1.35rem 0 2rem;
+  color: #4a5252;
+  font-size: 0.84rem;
+}
+
+.vivax-chart__plot--cases-line .case-point-hit:focus {
+  outline: none;
+  stroke: #c0521b;
+  stroke-width: 2;
+}
+
+.case-number-fallback {
+  margin: 0 0 2rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--vivax-rule, #e4ddd0);
+  border-radius: var(--vivax-radius-md, 12px);
+  background: var(--vivax-paper-elevated, #fff);
+  box-shadow: var(--vivax-shadow-sm);
+}
+
+.case-number-fallback > p {
+  margin-top: 0;
+}
+
+.case-number-fallback summary {
+  width: fit-content;
+  color: var(--vivax-primary, #0d4f4f);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.case-number-fallback__body {
+  margin-top: 0.8rem;
+}
+
+.case-number-fallback__table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+
+.case-number-fallback__table th,
+.case-number-fallback__table td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--vivax-rule, #e4ddd0);
+  text-align: left;
+}
+
 .vivax-chart__plot svg,
 .explore-chart__plot svg {
   display: block;

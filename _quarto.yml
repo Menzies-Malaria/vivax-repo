@@ -34,9 +34,9 @@ website:
     search: true
     contents:
       - text: "Overview"
-        href: overview.qmd
-      - text: "Interactive map"
         href: index.qmd
+      - text: "Interactive map"
+        href: map.qmd
       - text: "Explore the data"
         href: explore.qmd
       - text: "Country profiles"
@@ -49,8 +49,6 @@ website:
         href: methods.qmd
       - text: "Data & downloads"
         href: data.qmd
-      - text: "GitHub repository"
-        href: "https://github.com/Menzies-Malaria/vivax-repo"
 
   page-footer:
     background: light

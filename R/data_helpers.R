@@ -576,6 +576,8 @@ column_dictionary_notes <- function() {
     "Vivax endemicity" = "Whether P. vivax malaria is currently endemic, previously endemic, or not endemic.",
     "To be included in current repository" = "Whether the country is currently within the repository's agreed scope.",
     "Reporting vivax cases (<5 years)" = "Whether the country has reported any vivax cases in the last five years.",
+    "2025 Case Numbers" = "Reported P. vivax cases in 2025.",
+    "2024 Case Numbers" = "Reported P. vivax cases in 2024.",
     "2023 Case Numbers" = "Reported P. vivax cases in 2023.",
     "2022 Case Numbers" = "Reported P. vivax cases in 2022.",
     "2021 Case Numbers" = "Reported P. vivax cases in 2021.",

@@ -11,7 +11,8 @@ The data lives in a Google Sheet. Updates flow in either directly (programme tea
 ├── _quarto.yml                # Quarto project config
 ├── theme.scss                 # SCSS theme (typography, colours)
 ├── assets/                    # Logo, extra CSS
-├── index.qmd                  # Homepage
+├── index.qmd                  # Overview and landing page
+├── map.qmd                    # Interactive policy map
 ├── explore.qmd                # Interactive data explorer
 ├── countries.qmd              # Index of country profiles
 ├── timeline.qmd               # Policy update timeline

@@ -6,15 +6,14 @@
   const STORAGE_KEY = "vivax-sidebar-collapsed-v2";
   const DESKTOP_QUERY = "(min-width: 1280px)";
   const icons = [
-    ["index.html", "bi-geo-alt"],
-    ["overview.html", "bi-house"],
+    ["index.html", "bi-house"],
+    ["map.html", "bi-geo-alt"],
     ["explore.html", "bi-bar-chart"],
     ["countries.html", "bi-people"],
     ["timeline.html", "bi-clock-history"],
     ["methods.html", "bi-journal-text"],
     ["contribute.html", "bi-pencil-square"],
     ["data.html", "bi-download"],
-    ["github.com", "bi-github"],
   ];
 
   function iconFor(href) {

@@ -86,6 +86,40 @@
   line-height: 1.4;
 }
 
+/* Methods-page route to the public source repository. */
+.github-repository-card {
+  margin: 1.5rem 0 2rem;
+  padding: clamp(1.25rem, 2.5vw, 2rem);
+  border: 1px solid var(--vivax-rule, #e4ddd0);
+  border-left: 0.35rem solid var(--vivax-primary, #0d4f4f);
+  border-radius: var(--vivax-radius-md, 12px);
+  background: linear-gradient(135deg, var(--vivax-paper-elevated, #fff), var(--vivax-paper-2, #f0ebe3));
+  box-shadow: var(--vivax-shadow-sm, 0 1px 2px rgba(26, 31, 31, 0.04));
+}
+
+.github-repository-card h3 {
+  margin-top: 0;
+}
+
+.github-repository-button {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.5rem;
+  padding: 0.7rem 1rem;
+  border-radius: 999px;
+  background: var(--vivax-primary, #0d4f4f);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.github-repository-button:hover,
+.github-repository-button:focus-visible {
+  background: var(--vivax-primary-dark, #083d3d);
+  color: #fff;
+  text-decoration: none;
+}
+
 /* Tags / pills */
 .tag {
   display: inline-block;
@@ -307,8 +341,51 @@
   width: 42%;
 }
 
-.country-contact-card {
+.country-profile-card .snapshot-table th {
+  width: 42%;
+  font-weight: 700;
+  text-align: left;
+  vertical-align: top;
+}
+
+.country-profile-card .snapshot-table td {
+  vertical-align: top;
+}
+
+.snapshot-inline-detail {
+  margin-top: 0.45rem;
+  border-top: 1px solid rgba(13, 79, 79, 0.16);
+  padding-top: 0.35rem;
+}
+
+.snapshot-inline-detail > summary {
+  width: fit-content;
+  color: var(--vivax-primary, #0d4f4f);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.snapshot-inline-detail__body {
+  margin-top: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  border-left: 0.2rem solid rgba(13, 79, 79, 0.55);
+  background: rgba(13, 79, 79, 0.045);
+  color: var(--vivax-ink-soft, #4a5252);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.snapshot-inline-detail__body p {
+  margin: 0.25rem 0 0;
+}
+
+.country-contact-panel {
   margin: 0 0 1.5rem;
+}
+
+.country-contact-card {
+  margin: 0;
   border-left: 0.28rem solid var(--vivax-primary, #0d4f4f);
 }
 
@@ -329,20 +406,53 @@
   font-weight: 700;
 }
 
-.country-contact-card--margin {
+.country-contribute-update {
+  margin-top: 0.75rem;
+}
+
+.country-contribute-update__link {
+  display: block;
+  width: 100%;
+  padding: 0.62rem 0.75rem;
+  border: 1px solid var(--vivax-primary, #0d4f4f);
+  border-radius: 999px;
+  background: var(--vivax-primary, #0d4f4f);
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+}
+
+.country-contribute-update__link:hover,
+.country-contribute-update__link:focus-visible {
+  background: #083d3d;
+  color: #fff;
+  text-decoration: none;
+}
+
+.country-contact-panel--margin {
   margin: 1rem 0 0;
+}
+
+.country-contact-panel--margin .country-contact-card,
+.country-contact-card--margin {
   padding: 0.8rem;
   box-shadow: none;
 }
 
+.country-contact-panel--margin .country-contact-card h3,
 .country-contact-card--margin h3 {
   font-size: 1rem;
 }
 
+.country-contact-panel--margin .country-contact-card table,
 .country-contact-card--margin table {
   font-size: 0.76rem;
 }
 
+.country-contact-panel--margin .country-contact-card table td,
 .country-contact-card--margin table td {
   display: block;
   width: 100% !important;
@@ -352,7 +462,7 @@
   float: none;
   clear: both;
   width: 100%;
-  margin: 0 0 1.25rem;
+  margin: 1.75rem 0;
   padding: 0.75rem 0.85rem 0.65rem;
   border: 1px solid var(--vivax-rule, #e4ddd0);
   border-radius: var(--vivax-radius-md, 12px);
@@ -831,7 +941,7 @@
   .country-profile-locator {
     float: none;
     width: 100%;
-    margin: 0 0 1rem;
+    margin: 1.25rem 0;
   }
 
   .country-profile-locator__maps {

@@ -45,6 +45,8 @@ class StaticTextParser(HTMLParser):
             {
                 "country-card",
                 "country-contact-request__link",
+                "github-repository-button",
+                "methods-repository-link",
                 "profile-back-link",
             }
             & classes

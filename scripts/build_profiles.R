@@ -183,6 +183,16 @@ contact_request_link <- function(country) {
   )
 }
 
+contribute_update_link <- function() {
+  paste0(
+    '<div class="country-contribute-update">',
+    '<a class="country-contribute-update__link" href="../contribute.qmd">',
+    'Contribute an update',
+    '</a>',
+    '</div>'
+  )
+}
+
 radical_cure_summary <- function(rows) {
   if (is.null(rows) || !nrow(rows)) return("")
   labels <- unique(unlist(lapply(seq_len(nrow(rows)), function(i) {
@@ -205,6 +215,70 @@ profile_table <- function(title, rows) {
     paste0("### ", title),
     "",
     kv_table(rows),
+    ":::",
+    ""
+  )
+}
+
+snapshot_detail_value <- function(value, detail_label = "", detail_value = "") {
+  value <- str_trim(as.character(value))
+  rendered_value <- if (nzchar(value)) {
+    html_escape(value) |> str_replace_all("\\r\\n?|\\n", "<br>")
+  } else {
+    "<em>Not reported</em>"
+  }
+  detail_value <- str_trim(as.character(detail_value))
+  if (!reported_profile_value(detail_value)) return(rendered_value)
+
+  safe_label <- html_escape(detail_label) |>
+    str_replace_all(fixed("|"), "&#124;")
+  safe_detail <- html_escape(detail_value) |>
+    str_replace_all(fixed("|"), "&#124;") |>
+    str_replace_all("\\r\\n?|\\n", "<br>")
+
+  paste0(
+    rendered_value,
+    '<details class="snapshot-inline-detail">',
+    '<summary>View details</summary>',
+    '<div class="snapshot-inline-detail__body">',
+    if (nzchar(safe_label)) sprintf('<strong>%s</strong>', safe_label) else "",
+    sprintf('<p>%s</p>', safe_detail),
+    '</div>',
+    '</details>'
+  )
+}
+
+snapshot_profile_table <- function(title, rows) {
+  required <- c("label", "value", "detail_label", "detail_value")
+  for (column in setdiff(required, names(rows))) rows[[column]] <- ""
+
+  table_rows <- character()
+  for (i in seq_len(nrow(rows))) {
+    rendered_value <- snapshot_detail_value(
+      rows$value[[i]],
+      rows$detail_label[[i]],
+      rows$detail_value[[i]]
+    )
+    rendered_label <- html_escape(rows$label[[i]]) |>
+      str_replace_all(fixed("*P. vivax*"), "<em>P. vivax</em>")
+    table_rows <- c(
+      table_rows,
+      "<tr>",
+      sprintf('<th scope="row">%s</th>', rendered_label),
+      sprintf('<td>%s</td>', rendered_value),
+      "</tr>"
+    )
+  }
+
+  c(
+    "::: {.country-profile-card .country-profile-card--snapshot}",
+    paste0("### ", title),
+    "",
+    '<table class="snapshot-table">',
+    "<tbody>",
+    table_rows,
+    "</tbody>",
+    "</table>",
     ":::",
     ""
   )
@@ -267,23 +341,13 @@ profile_note_group <- function(title, rows, collapsible = TRUE) {
   )
 }
 
-detailed_country_context <- function(row) {
+additional_country_context <- function(row) {
   groups <- list(
     list(
-      title = "Programme and transmission context",
+      title = "Population context",
       rows = profile_note_rows(
-        c(
-          "Subnational programme context",
-          "Cross-border context",
-          "Mobile and migrant population context",
-          "High-risk populations"
-        ),
-        c(
-          row_val(row, "Details of subnational program phases"),
-          row_val(row, "Cross-border transmission - details"),
-          row_val(row, "Mobile Migrant Populations - details"),
-          row_val(row, "Type of high risk populations")
-        )
+        "High-risk populations",
+        row_val(row, "Type of high risk populations")
       )
     ),
     list(
@@ -291,28 +355,15 @@ detailed_country_context <- function(row) {
       rows = profile_note_rows(
         c(
           "Diagnostic approach",
+          "P. vivax serological testing",
           "G6PD deficiency prevalence",
           "G6PD prevalence research"
         ),
         c(
           row_val(row, "Type of malaria diagnostic (e.g., RDT, lab result, serology)"),
+          row_val(row, "Pv Serotat"),
           row_val(row, "G6PD deficiency prevalence"),
           row_val(row, "Projects/Research determining G6PDd prevalence")
-        )
-      )
-    ),
-    list(
-      title = "Treatment and community-care context",
-      rows = profile_note_rows(
-        c(
-          "Rationale for ACT use",
-          "Community malaria-care context",
-          "Community vivax-care context"
-        ),
-        c(
-          row_val(row, "Rationale for ACT use"),
-          row_val(row, "Community malaria care - details"),
-          row_val(row, "Community vivax care - details")
         )
       )
     )
@@ -321,16 +372,14 @@ detailed_country_context <- function(row) {
   groups <- groups[vapply(groups, function(group) nrow(group$rows) > 0, logical(1))]
   if (!length(groups)) return(character())
 
-  all_rows <- bind_rows(lapply(groups, `[[`, "rows"))
-  show_directly <- nrow(all_rows) <= 2L && sum(nchar(all_rows$value)) <= 500L
   rendered <- unlist(lapply(groups, function(group) {
-    profile_note_group(group$title, group$rows, collapsible = !show_directly)
+    profile_note_group(group$title, group$rows, collapsible = TRUE)
   }), use.names = FALSE)
 
   c(
-    "## Detailed country context",
+    "## Additional country context",
     "",
-    "Country-specific information that adds context to the summary indicators above.",
+    "Additional country-specific information that does not map directly to a Snapshot indicator.",
     "",
     '<div class="country-note-groups">',
     rendered,
@@ -411,8 +460,8 @@ dosing_and_special_populations <- function(rows) {
   if (!nrow(dosing) && !nrow(pregnancy)) return(character())
 
   groups <- c(
-    if (nrow(dosing)) profile_note_group("Dosing and weight banding", dosing, TRUE),
-    if (nrow(pregnancy)) profile_note_group("Pregnancy and treatment policy", pregnancy, TRUE)
+    if (nrow(pregnancy)) profile_note_group("Pregnancy and treatment policy", pregnancy, TRUE),
+    if (nrow(dosing)) profile_note_group("Dosing and weight banding", dosing, TRUE)
   )
 
   c(
@@ -828,6 +877,114 @@ change_log_section <- function(country, all_changes) {
   )
 }
 
+format_case_share <- function(value) {
+  value <- str_trim(as.character(value))
+  if (!nzchar(value)) return("")
+  if (str_ends(value, "%")) value else paste0(value, "%")
+}
+
+case_number_rows <- function(yr_data) {
+  yr_keys <- names(yr_data)
+  yr_nums <- suppressWarnings(as.integer(str_extract(yr_keys, "\\d{4}")))
+  yr_keys <- yr_keys[order(yr_nums, decreasing = TRUE, na.last = TRUE)]
+
+  bind_rows(lapply(yr_keys, function(year) {
+    raw_value <- str_trim(as.character(yr_data[[year]]))
+    reported <- nzchar(raw_value) && !str_to_upper(raw_value) %in% c("NA", "N/A", "NAN")
+    number <- suppressWarnings(readr::parse_number(raw_value))
+    display <- if (reported && !is.na(number) && is.finite(number)) {
+      format(as.integer(number), big.mark = ",", scientific = FALSE, trim = TRUE)
+    } else if (reported) {
+      raw_value
+    } else {
+      "_Not reported_"
+    }
+    tibble::tibble(
+      label = year,
+      value = display,
+      raw_value = raw_value,
+      number = number,
+      reported = reported
+    )
+  }))
+}
+
+case_number_table_html <- function(rows) {
+  body <- unlist(lapply(seq_len(nrow(rows)), function(i) {
+    c(
+      "<tr>",
+      sprintf('<th scope="row">%s</th>', html_escape(rows$label[[i]])),
+      sprintf('<td>%s</td>', html_escape(rows$value[[i]])),
+      "</tr>"
+    )
+  }), use.names = FALSE)
+  c(
+    '<table class="case-number-fallback__table">',
+    "<tbody>",
+    body,
+    "</tbody>",
+    "</table>"
+  )
+}
+
+case_trend_section <- function(country, yr_data) {
+  rows <- case_number_rows(yr_data)
+  available <- rows[rows$reported, , drop = FALSE]
+  if (!nrow(available)) return(character())
+
+  series_rows <- available[
+    !is.na(available$number) & is.finite(available$number) & available$number > 0,
+    ,
+    drop = FALSE
+  ] |>
+    arrange(suppressWarnings(as.integer(str_extract(.data$label, "\\d{4}"))))
+
+  if (nrow(series_rows) >= 2L) {
+    series <- lapply(seq_len(nrow(series_rows)), function(i) {
+      list(
+        year = str_extract(series_rows$label[[i]], "\\d{4}"),
+        value = as.integer(series_rows$number[[i]])
+      )
+    })
+    chart_payload <- toJSON(
+      list(country = country, series = series),
+      auto_unbox = TRUE,
+      pretty = FALSE,
+      null = "null"
+    )
+
+    return(c(
+      "## Case trend",
+      "",
+      '<div class="vivax-chart vivax-chart--case-trend">',
+      '<div class="vivax-chart__plot vivax-chart__plot--cases-line" data-vivax-chart="cases-line"></div>',
+      sprintf(
+        '<script type="application/json" class="vivax-chart-payload">%s</script>',
+        chart_payload
+      ),
+      "</div>",
+      "",
+      '<p class="vivax-chart__interaction-hint">Hover over or select a point to see the reported case number for that year. A selected value remains visible until you select elsewhere.</p>',
+      ""
+    ))
+  }
+
+  c(
+    "## Case trend",
+    "",
+    '<div class="case-number-fallback">',
+    '<p>Not enough yearly case data are available to plot a trend.</p>',
+    '<details>',
+    '<summary>View reported case numbers</summary>',
+    '<div class="case-number-fallback__body">',
+    case_number_table_html(available),
+    "</div>",
+    "</details>",
+    "</div>",
+    ""
+  )
+}
+
 out_dir <- file.path(root, "profiles")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
@@ -877,6 +1034,10 @@ for (i in seq_len(nrow(char))) {
     as.list(vapply(yr_cols, function(c) row[[c]], character(1))),
     str_trim(str_remove(yr_cols, " Case Numbers"))
   )
+  case_trend_block <- case_trend_section(country, yr_data)
+  case_share_2023 <- format_case_share(
+    row_val(row, "Proportion of P. vivax cases (2023) (%)")
+  )
 
   locator_block <- sprintf(
     paste0(
@@ -909,15 +1070,16 @@ for (i in seq_len(nrow(char))) {
     "toc: true",
     "---",
     "",
-    "[← Back](../index.qmd){.profile-back-link .profile-map-return data-profile-map-return=true hidden=true}",
+    "[← Back](../map.qmd){.profile-back-link .profile-map-return data-profile-map-return=true hidden=true}",
     "",
     "[Go to all countries](../countries.qmd){.profile-back-link .profile-all-countries-link}",
     "",
     "## Snapshot",
     "",
-    profile_table("Country context", tibble::tibble(
+    snapshot_profile_table("Country context", tibble::tibble(
       label = c(
         "Region", "WHO Region", "*P. vivax* endemicity",
+        "*P. vivax* share of malaria cases (2023)",
         "Programme phase", "Subnational programme phases",
         "Cross-border transmission", "Mobile / migrant populations",
         "Economic status"
@@ -926,16 +1088,29 @@ for (i in seq_len(nrow(char))) {
         row_val(row, "Region"),
         row_val(row, "WHO Region"),
         row_val(row, "Vivax endemicity"),
+        case_share_2023,
         row_val(row, "Program Phase"),
         row_val(row, "Sub-national program phases (Y/N)"),
         row_val(row, "Cross-border transmission"),
         row_val(row, "Mobile Migrant Populations"),
         row_val(row, "Economic status")
+      ),
+      detail_label = c(
+        "", "", "", "", "", "Subnational programme context",
+        "Cross-border context", "Mobile and migrant population context", ""
+      ),
+      detail_value = c(
+        "", "", "", "", "",
+        row_val(row, "Details of subnational program phases"),
+        row_val(row, "Cross-border transmission - details"),
+        row_val(row, "Mobile Migrant Populations - details"),
+        ""
       )
     )),
     locator_block,
     "",
-    profile_table("Treatment and care", tibble::tibble(
+    case_trend_block,
+    snapshot_profile_table("Treatment and care", tibble::tibble(
       label = c(
         "First-line schizontocidal treatment", "Second-line schizontocidal treatment",
         "Radical-cure regimen", "G6PD testing in guidelines", "G6PD testing implemented",
@@ -954,9 +1129,20 @@ for (i in seq_len(nrow(char))) {
         row_val(row, "Community vivax care"),
         row_val(row, "Follow-up of radical cure"),
         row_val(row, "Community follow-up of radical cure")
+      ),
+      detail_label = c(
+        "Rationale for ACT use", "", "", "", "", "",
+        "Community malaria-care context", "Community vivax-care context", "", ""
+      ),
+      detail_value = c(
+        row_val(row, "Rationale for ACT use"),
+        "", "", "", "", "",
+        row_val(row, "Community malaria care - details"),
+        row_val(row, "Community vivax care - details"),
+        "", ""
       )
     )),
-    detailed_country_context(row),
+    additional_country_context(row),
     ""
   )
 
@@ -979,89 +1165,18 @@ for (i in seq_len(nrow(char))) {
     } else character()
     parts <- c(
       parts,
-      "::: {.country-contact-card data-profile-contact=true}",
+      ":::: {.country-contact-panel data-profile-contact=true}",
+      "::: {.country-contact-card}",
       "### Programme contact",
       "",
       contact_table,
       request_contact,
       ":::",
+      "",
+      contribute_update_link(),
+      "::::",
       ""
     )
-  }
-
-  has_cases <- any(vapply(yr_data, function(v) {
-    x <- str_trim(as.character(v))
-    nzchar(x) && !toupper(x) %in% c("NA", "NAN")
-  }, logical(1)))
-
-  if (has_cases) {
-    parts <- c(parts, "## Reported case numbers", "")
-
-    yr_keys <- names(yr_data)
-    yr_nums <- suppressWarnings(as.integer(str_extract(yr_keys, "\\d{4}")))
-    yr_keys <- yr_keys[order(yr_nums, decreasing = TRUE, na.last = TRUE)]
-
-    case_rows <- lapply(yr_keys, function(yr) {
-      v <- yr_data[[yr]]
-      num <- suppressWarnings(readr::parse_number(as.character(v)))
-      display <- if (!is.na(num) && is.finite(num)) {
-        format(as.integer(num), big.mark = ",", scientific = FALSE, trim = TRUE)
-      } else if (nzchar(str_trim(as.character(v)))) {
-        as.character(v)
-      } else {
-        "_Not reported_"
-      }
-      tibble::tibble(label = yr, value = display)
-    })
-    case_tbl <- dplyr::bind_rows(case_rows)
-
-    prop <- row_val(row, "Proportion of P. vivax cases (2023) (%)")
-    if (nzchar(prop)) {
-      case_tbl <- dplyr::bind_rows(
-        case_tbl,
-        tibble::tibble(
-          label = "*P. vivax* share of malaria cases (2023)",
-          value = paste0(prop, "%")
-        )
-      )
-    }
-
-    parts <- c(parts, kv_table(case_tbl), "")
-
-    series <- list()
-    for (yr in yr_keys[order(yr_nums, na.last = TRUE)]) {
-      v <- yr_data[[yr]]
-      num <- suppressWarnings(readr::parse_number(as.character(v)))
-      yr_label <- str_extract(yr, "\\d{4}")
-      if (!is.na(num) && is.finite(num) && num > 0 && !is.na(yr_label)) {
-        series[[length(series) + 1]] <- list(
-          year = yr_label,
-          value = as.integer(num)
-        )
-      }
-    }
-
-    if (length(series) >= 2) {
-      chart_payload <- toJSON(
-        list(country = country, series = series),
-        auto_unbox = TRUE,
-        pretty = FALSE,
-        null = "null"
-      )
-      parts <- c(
-        parts,
-        "## Case trend",
-        "",
-        '<div class="vivax-chart">',
-        '<div class="vivax-chart__plot vivax-chart__plot--cases-line" data-vivax-chart="cases-line"></div>',
-        sprintf(
-          '<script type="application/json" class="vivax-chart-payload">%s</script>',
-          chart_payload
-        ),
-        "</div>",
-        ""
-      )
-    }
   }
 
   if (!is.null(cm_row)) {
@@ -1102,27 +1217,25 @@ for (i in seq_len(nrow(char))) {
       nzchar(other_comments) & !toupper(other_comments) %in% c("NA", "N/A")
     ]
 
-    policy_blocks <- if (length(g6pd_treatment_table)) {
-      pq_index <- match("Policy on PQ (overall)", policy_rows$label)
-      c(
-        kv_table(policy_rows[seq_len(pq_index), , drop = FALSE]),
-        "",
+    pq_index <- match("Policy on PQ (overall)", policy_rows$label)
+    policy_blocks <- c(
+      kv_table(policy_rows[seq_len(pq_index), , drop = FALSE]),
+      "",
+      if (length(g6pd_treatment_table)) c(
         combined_policy_table,
         g6pd_treatment_table,
-        g6pd_followup_table,
-        kv_table(policy_rows[seq.int(pq_index + 1L, nrow(policy_rows)), , drop = FALSE]),
-        ""
-      )
-    } else {
-      c(kv_table(policy_rows), "")
-    }
+        g6pd_followup_table
+      ) else character(),
+      dosing_and_special_populations(bind_rows(cm_row, subs)),
+      kv_table(policy_rows[seq.int(pq_index + 1L, nrow(policy_rows)), , drop = FALSE]),
+      ""
+    )
 
     parts <- c(
       parts,
       "## Case-management policy detail",
       "",
-      policy_blocks,
-      dosing_and_special_populations(bind_rows(cm_row, subs))
+      policy_blocks
     )
     if (length(profile_comments)) {
       parts <- c(

@@ -5,7 +5,7 @@ page-layout: article
 toc: true
 ---
 
-[← Back](../index.qmd){.profile-back-link .profile-map-return data-profile-map-return=true hidden=true}
+[← Back](../map.qmd){.profile-back-link .profile-map-return data-profile-map-return=true hidden=true}
 
 [Go to all countries](../countries.qmd){.profile-back-link .profile-all-countries-link}
 

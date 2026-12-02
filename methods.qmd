@@ -1,6 +1,6 @@
 ---
 title: "Methods"
-subtitle: "How the repository is built, maintained, and kept current."
+subtitle: "How the [repository](https://github.com/Menzies-Malaria/vivax-repo){.methods-repository-link} is built, maintained, and kept current."
 ---
 
 ## Source of data
@@ -11,9 +11,9 @@ The repository draws on three streams of evidence, in this order of preference:
 2. **Publicly available national treatment guidelines.** When a focal point is not yet engaged, the policy is read from the most recent published guideline (linked in the country profile where available).
 3. **Published reviews and grey literature.** Where neither of the above is available, we draw on other available literature including WHO Country Profiles and WHO World Malaria Reports, with that source clearly noted.
 
-## What is in the repository
+## What is in the [repository](https://github.com/Menzies-Malaria/vivax-repo){.methods-repository-link}
 
-For each country, the repository captures:
+For each country, the [repository](https://github.com/Menzies-Malaria/vivax-repo){.methods-repository-link} captures:
 
 - **Burden indicators** — case numbers for the last five years, *P. vivax* share of total malaria cases, programme phase, populations at greatest risk.
 - **Diagnostic policy** — the type of malaria diagnostic in routine use; whether G6PD testing is recommended; whether it is implemented; the type and level of the health system where it is performed.
@@ -72,9 +72,17 @@ Confidence is shown explicitly on each country profile.
 
 By design, NMCPs may flag specific data points as visible only to other malaria programmes, partners, and researchers. These will be stored in the `Restricted` tab of the Google Sheet and do not currently render on the site. The entire repository is partner-gated via a login portal at deploy time — accredited users receive credentials to access the site. Rendering of `Restricted` tab data is planned as a future enhancement.
 
-## Reproducibility
+## GitHub Repository Link
 
-The repository is open source. The full pipeline (Quarto project, CSV fetch scripts, profile generator, CI workflow) is published at the [project GitHub](https://github.com/Menzies-Malaria/vivax-repo). Anyone with repository access can re-run a build from a snapshot of the data and obtain the same site. Each release of the site is tagged with a date, and previous releases are archived for citation.
+::: {.github-repository-card}
+### Inspect how the website is built
+
+The website code is openly available in the [Malaria Policy Repository on GitHub](https://github.com/Menzies-Malaria/vivax-repo){.methods-repository-link}. The repository contains the Quarto pages, R data-processing and country-profile generation scripts, website assets, and deployment workflow used to build and publish the site.
+
+Researchers and developers can inspect how approved data are transformed into website content, reproduce a build from an authorised data snapshot, review the history of technical changes, or suggest improvements. Access to the source code does not provide access to restricted or unpublished programme data.
+
+[Open the GitHub repository](https://github.com/Menzies-Malaria/vivax-repo){.github-repository-button .methods-repository-link target="_blank" rel="noopener noreferrer"}
+:::
 
 ## Limitations
 
