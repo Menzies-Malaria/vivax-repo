@@ -118,3 +118,47 @@ It creates two gitignored local files:
 `Char Data for Prototype` through a Google Sheet lookup formula. The Apps Script
 therefore blocks Change Log approval from overwriting `2024 Case Numbers`.
 Case Management Data is never updated from APLMA.
+
+## Local PAHO import boundary
+
+[`scripts/sync_paho_raw_import.R`](../scripts/sync_paho_raw_import.R) provides
+the equivalent local review workflow for PAHO's public Malaria Indicators
+Tableau dashboard. Run:
+
+```powershell
+Rscript scripts/sync_paho_raw_import.R
+```
+
+The script obtains a fresh PAHO trusted Tableau session, selects
+`2. Total cases Table`, automatically generates the dashboard's PDF export,
+and downloads the companion CSV through a separate authenticated Tableau
+session. It validates the expected countries, country-year keys, year range,
+latest-year completeness, non-negative values, PDF signature, and PDF page
+count before retaining any output.
+
+It creates three gitignored local files:
+
+- `data/paho_raw_import_latest.csv` - all available country-year values in a
+  paste-ready format for a separate `PAHO Raw Import` Google Sheet tab.
+- `data/paho_latest_total_cases_review.csv` - the latest available value for
+  each of the 16 represented countries, with an explicit metric warning.
+- `data/paho_total_cases_latest.pdf` - the exact PAHO Tab 2 PDF snapshot used
+  for human review and provenance.
+
+For a faster CSV-only diagnostic run, use:
+
+```powershell
+Rscript scripts/sync_paho_raw_import.R --skip-pdf
+```
+
+Microsoft Edge or Google Chrome must be installed. If neither is in its usual
+Windows location, set the `PAHO_BROWSER` environment variable to the browser
+executable before running the script.
+
+PAHO Tab 2 reports **total confirmed malaria cases across all species**. These
+values are not interchangeable with P. vivax case counts and must not
+overwrite `2023 Case Numbers`, `2024 Case Numbers`, or `2025 Case Numbers` in
+Characteristic Data. The PAHO outputs therefore remain review-only until a
+separate repository field and an approved Google Sheet mapping are defined.
+Like the APLMA tool, this script contains no Google credentials and never edits
+a Google Sheet, repository production dataset, or deployed website.
