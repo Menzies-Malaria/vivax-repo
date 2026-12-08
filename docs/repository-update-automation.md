@@ -281,3 +281,19 @@ After review, paste the CSV into `PAHO Raw Import`; the sheet-side mapping can
 use these values for the relevant South American countries' `2024 Case
 Numbers`. Like the APLMA tool, this script contains no Google credentials and
 never edits a Google Sheet, repository production dataset, or deployed website.
+
+## Combined 2024 case-number lookup
+
+`Char Data for Prototype` obtains `2024 Case Numbers` from both reviewed raw
+imports. With `Country` in column B and `2024 Case Numbers` in column H, paste
+the following formula into `H2` and fill it down the country rows:
+
+```excel
+=IF($B2="","",IFNA(VLOOKUP($B2,'APLMA Raw Import'!$A:$C,3,FALSE),IFNA(VLOOKUP(SUBSTITUTE($B2," ","-"),'APLMA Raw Import'!$A:$C,3,FALSE),IFNA(VLOOKUP($B2,'PAHO Raw Import'!$A:$B,2,FALSE),""))))
+```
+
+The lookup uses the reviewed APLMA value first, including a deterministic
+`Timor Leste`/`Timor-Leste` fallback, and then checks PAHO. Countries absent
+from both raw-import tabs remain blank. The two source regions do not currently
+overlap. Keep column H formatted as a number, and do not replace its formulas
+with pasted case values.

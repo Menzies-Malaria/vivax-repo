@@ -463,7 +463,7 @@ function applyChangeLogRow_(rowNumber) {
       if (managedFields.indexOf(String(item["Field Name"])) !== -1) {
         throw new Error(
           item["Field Name"] +
-          " is managed from APLMA Raw Import and cannot be overwritten through Change Log automation."
+          " is managed from the APLMA/PAHO raw-import workflow and cannot be overwritten through Change Log automation."
         );
       }
       const headers = headerMap_(dataSheet);

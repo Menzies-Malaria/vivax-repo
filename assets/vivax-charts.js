@@ -109,19 +109,66 @@
 
     if (!persistent) return;
 
+    const togglePinned = function (event, d, node) {
+      event.stopPropagation();
+      if (tip.__vivaxPinnedNode === node) {
+        hideTooltip(tip);
+        return;
+      }
+      tip.__vivaxPinnedNode = node;
+      tip.setAttribute("data-pinned", "true");
+      show(event, d, node);
+    };
+
     selection
       .attr("tabindex", 0)
       .attr("role", "button")
       .style("cursor", "pointer")
-      .on("click", function (event, d) {
-        event.stopPropagation();
-        if (tip.__vivaxPinnedNode === this) {
-          hideTooltip(tip);
+      .style("touch-action", "manipulation")
+      .on("pointerdown", function (event) {
+        if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+        this.__vivaxTouch = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          moved: false,
+        };
+      })
+      .on("pointermove", function (event) {
+        const touch = this.__vivaxTouch;
+        if (!touch || touch.id !== event.pointerId) return;
+        if (
+          Math.abs(event.clientX - touch.x) > 10 ||
+          Math.abs(event.clientY - touch.y) > 10
+        ) {
+          touch.moved = true;
+        }
+      })
+      .on("pointercancel", function () {
+        this.__vivaxTouch = null;
+      })
+      .on("pointerup", function (event, d) {
+        const touch = this.__vivaxTouch;
+        this.__vivaxTouch = null;
+        if (
+          (event.pointerType !== "touch" && event.pointerType !== "pen") ||
+          !touch ||
+          touch.id !== event.pointerId ||
+          touch.moved
+        ) {
           return;
         }
-        tip.__vivaxPinnedNode = this;
-        tip.setAttribute("data-pinned", "true");
-        show(event, d, this);
+        event.preventDefault();
+        this.__vivaxIgnoreClickUntil = Date.now() + 500;
+        togglePinned(event, d, this);
+      })
+      .on("click", function (event, d) {
+        if (Date.now() < (this.__vivaxIgnoreClickUntil || 0)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        togglePinned(event, d, this);
       })
       .on("focus", function (event, d) {
         if (!tip.__vivaxPinnedNode) show(event, d, this);
@@ -132,14 +179,7 @@
       .on("keydown", function (event, d) {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        event.stopPropagation();
-        if (tip.__vivaxPinnedNode === this) {
-          hideTooltip(tip);
-          return;
-        }
-        tip.__vivaxPinnedNode = this;
-        tip.setAttribute("data-pinned", "true");
-        show(event, d, this);
+        togglePinned(event, d, this);
       });
   }
 

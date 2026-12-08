@@ -241,6 +241,50 @@
       );
     }
 
+    function regimenPolicyMatches(row) {
+      const selectedRegimen = regimenSelect.value;
+      if (!selectedRegimen) return [];
+
+      const countryKey = normaliseName(row.country);
+      const includesRegimen = (value) => String(value || "")
+        .split("|")
+        .filter(Boolean)
+        .includes(selectedRegimen);
+      let matches;
+
+      if (regimenScopeSelect.value === "patient") {
+        if (patientSelect.value === NOT_DIFFERENTIATED) {
+          matches = [];
+        } else {
+          const treatment = treatmentLookup.get(`${countryKey}|${patientSelect.value}`);
+          matches = treatment && includesRegimen(treatment.regimen_options)
+            ? [treatment]
+            : [];
+        }
+      } else {
+        matches = treatments.filter((treatment) =>
+          normaliseName(treatment.country) === countryKey &&
+          includesRegimen(treatment.regimen_options)
+        );
+      }
+
+      if (!matches.length && includesRegimen(row.regimen_options)) {
+        return [{
+          patient_group: NOT_DIFFERENTIATED,
+          radical_cure_policy: row.treatment_policy_overall,
+        }];
+      }
+
+      return matches;
+    }
+
+    function regimenPolicySummary(row) {
+      const summaries = regimenPolicyMatches(row).map((match) =>
+        `${display(match.patient_group)} — ${display(match.radical_cure_policy)}`
+      );
+      return [...new Set(summaries)].join("; ");
+    }
+
     function categoryFor(row) {
       const metric = metricSelect.value;
       if (usesPatientScenarioMetric() && !hasSelectedPatientPolicy(row)) {
@@ -297,7 +341,9 @@
         } else if (!["Yes", "Previously"].includes(row.vivax_endemicity)) {
           return false;
         }
-        if (!hasSelectedPatientPolicy(row)) return false;
+        const countryWideRegimen = Boolean(regimenSelect.value) &&
+          regimenScopeSelect.value === "country";
+        if (!countryWideRegimen && !hasSelectedPatientPolicy(row)) return false;
         if (regimenSelect.value) {
           const regimenSource = regimenScopeSelect.value === "patient"
             ? selectedPatientRegimens(row)
@@ -373,6 +419,16 @@
     }
 
     function showTooltip(event, row) {
+      const regimenPolicy = regimenPolicySummary(row);
+      if (regimenSelect.value && regimenPolicy) {
+        tooltip.innerHTML = `<strong>${escapeHtml(row.country)}</strong>` +
+          `<span class="policy-map-tooltip__line"><b>Selected regimen:</b> ${escapeHtml(regimenSelect.value)}</span>` +
+          `<span class="policy-map-tooltip__line"><b>Policy by G6PD group:</b> ${escapeHtml(regimenPolicy)}</span>`;
+        tooltip.hidden = false;
+        tooltip.style.left = `${event.clientX + 14}px`;
+        tooltip.style.top = `${event.clientY + 14}px`;
+        return;
+      }
       const policyValue = usesPatientScenarioMetric() && !hasSelectedPatientPolicy(row)
         ? NO_SELECTED_POLICY
         : categoryFor(row);
@@ -385,13 +441,19 @@
 
     function showDetails(row) {
       const selectedLabel = selectedMetricLabel();
+      const regimenPolicy = regimenPolicySummary(row);
+      const regimenDetails = regimenSelect.value && regimenPolicy
+        ? detailItem("Selected regimen", regimenSelect.value, true) +
+          detailItem("Policy for selected regimen by G6PD group", regimenPolicy, true)
+        : "";
       details.innerHTML = `
         <button class="policy-map-details__close" type="button" aria-label="Close country details">×</button>
         <span class="policy-map-details__eyebrow">${escapeHtml(row.region || "Country details")}</span>
         <h2>${escapeHtml(row.country)}</h2>
         <p>${escapeHtml(display(row.who_region))}</p>
         <dl class="policy-map-detail-list">
-          ${detailItem(selectedLabel, categoryFor(row), true)}
+          ${regimenDetails}
+          ${detailItem(selectedLabel, categoryFor(row), !regimenDetails)}
           ${detailItem("Vivax endemicity", row.vivax_endemicity)}
           ${detailItem("2023 case numbers", row.cases_2023)}
           ${detailItem("First-line schizontocidal treatment", row.first_line)}

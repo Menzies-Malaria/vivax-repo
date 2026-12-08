@@ -248,7 +248,7 @@ snapshot_detail_value <- function(value, detail_label = "", detail_value = "") {
   )
 }
 
-snapshot_profile_table <- function(title, rows) {
+snapshot_profile_table <- function(title, rows, unlisted = FALSE) {
   required <- c("label", "value", "detail_label", "detail_value")
   for (column in setdiff(required, names(rows))) rows[[column]] <- ""
 
@@ -272,7 +272,7 @@ snapshot_profile_table <- function(title, rows) {
 
   c(
     "::: {.country-profile-card .country-profile-card--snapshot}",
-    paste0("### ", title),
+    paste0("### ", title, if (unlisted) " {.unlisted}" else ""),
     "",
     '<table class="snapshot-table">',
     "<tbody>",
@@ -351,16 +351,14 @@ additional_country_context <- function(row) {
       )
     ),
     list(
-      title = "Diagnosis and G6PD context",
+      title = "Serology and G6PD context",
       rows = profile_note_rows(
         c(
-          "Diagnostic approach",
           "P. vivax serological testing",
           "G6PD deficiency prevalence",
           "G6PD prevalence research"
         ),
         c(
-          row_val(row, "Type of malaria diagnostic (e.g., RDT, lab result, serology)"),
           row_val(row, "Pv Serotat"),
           row_val(row, "G6PD deficiency prevalence"),
           row_val(row, "Projects/Research determining G6PDd prevalence")
@@ -379,7 +377,7 @@ additional_country_context <- function(row) {
   c(
     "## Additional country context",
     "",
-    "Additional country-specific information that does not map directly to a Snapshot indicator.",
+    "Additional country-specific information that does not map directly to an Overview indicator.",
     "",
     '<div class="country-note-groups">',
     rendered,
@@ -954,7 +952,7 @@ case_trend_section <- function(country, yr_data) {
     )
 
     return(c(
-      "## Case trend",
+      "### Case trend",
       "",
       '<div class="vivax-chart vivax-chart--case-trend">',
       '<div class="vivax-chart__plot vivax-chart__plot--cases-line" data-vivax-chart="cases-line"></div>',
@@ -970,7 +968,7 @@ case_trend_section <- function(country, yr_data) {
   }
 
   c(
-    "## Case trend",
+    "### Case trend",
     "",
     '<div class="case-number-fallback">',
     '<p>Not enough yearly case data are available to plot a trend.</p>',
@@ -1074,7 +1072,7 @@ for (i in seq_len(nrow(char))) {
     "",
     "[Go to all countries](../countries.qmd){.profile-back-link .profile-all-countries-link}",
     "",
-    "## Snapshot",
+    "## Overview",
     "",
     snapshot_profile_table("Country context", tibble::tibble(
       label = c(
@@ -1106,19 +1104,20 @@ for (i in seq_len(nrow(char))) {
         row_val(row, "Mobile Migrant Populations - details"),
         ""
       )
-    )),
+    ), unlisted = TRUE),
     locator_block,
     "",
     case_trend_block,
     snapshot_profile_table("Treatment and care", tibble::tibble(
       label = c(
-        "First-line schizontocidal treatment", "Second-line schizontocidal treatment",
+        "Malaria diagnostic approach", "First-line schizontocidal treatment", "Second-line schizontocidal treatment",
         "Radical-cure regimen", "G6PD testing in guidelines", "G6PD testing implemented",
         "Type of G6PD testing", "Community malaria care",
         "Community vivax care",
         "Follow-up of radical cure", "Community follow-up of radical cure"
       ),
       value = c(
+        row_val(row, "Type of malaria diagnostic (e.g., RDT, lab result, serology)"),
         row_val(row, "Pv 1st line treatment"),
         row_val(row, "Pv 2nd line treatment"),
         radical_summary,
@@ -1131,10 +1130,11 @@ for (i in seq_len(nrow(char))) {
         row_val(row, "Community follow-up of radical cure")
       ),
       detail_label = c(
-        "Rationale for ACT use", "", "", "", "", "",
+        "", "Rationale for ACT use", "", "", "", "", "",
         "Community malaria-care context", "Community vivax-care context", "", ""
       ),
       detail_value = c(
+        "",
         row_val(row, "Rationale for ACT use"),
         "", "", "", "", "",
         row_val(row, "Community malaria care - details"),
@@ -1175,6 +1175,14 @@ for (i in seq_len(nrow(char))) {
       "",
       contribute_update_link(),
       "::::",
+      ""
+    )
+  } else {
+    parts <- c(
+      parts,
+      '<div class="country-contribute-update country-contribute-update--toc" data-profile-contribute-fallback=true>',
+      '<a class="country-contribute-update__link" href="../contribute.qmd">Contribute an update</a>',
+      '</div>',
       ""
     )
   }

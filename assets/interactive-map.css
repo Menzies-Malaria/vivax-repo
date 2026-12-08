@@ -122,11 +122,12 @@
 
 .policy-map-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.85rem;
   align-items: center;
   padding: 0.65rem 0.8rem;
-  overflow-x: auto;
-  white-space: nowrap;
+  overflow-x: visible;
+  white-space: normal;
 }
 
 .policy-map-legend__title {
@@ -257,6 +258,14 @@
   display: block;
   margin-bottom: 0.18rem;
   font-size: 0.9rem;
+}
+
+.policy-map-tooltip__line {
+  display: block;
+}
+
+.policy-map-tooltip__line + .policy-map-tooltip__line {
+  margin-top: 0.24rem;
 }
 
 .policy-map-details {
@@ -459,5 +468,16 @@
   .policy-map-content {
     width: 100%;
     max-width: 100%;
+  }
+}
+
+/* A full-width Quarto page otherwise starts at the physical screen edge and
+   slides underneath the docked navigation. Keep the expanded sidebar as the
+   default while sizing the map to the content area that remains beside it. */
+@media (min-width: 1280px) {
+  body.nav-sidebar #quarto-document-content.page-full {
+    grid-column: body-content-start / screen-end-inset !important;
+    width: 100%;
+    min-width: 0;
   }
 }

@@ -410,6 +410,10 @@
   margin-top: 0.75rem;
 }
 
+.country-contribute-update--toc {
+  margin: 0.75rem 0 0;
+}
+
 .country-contribute-update__link {
   display: block;
   width: 100%;

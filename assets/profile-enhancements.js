@@ -47,23 +47,34 @@
 
   function positionContactCard() {
     const panel = document.querySelector("[data-profile-contact]");
-    if (!panel) return;
-    let marker = document.getElementById("country-contact-origin");
-    if (!marker) {
-      marker = document.createElement("span");
-      marker.id = "country-contact-origin";
-      marker.hidden = true;
-      panel.before(marker);
-    }
+    const fallback = document.querySelector("[data-profile-contribute-fallback]");
+    if (!panel && !fallback) return;
     const margin = document.getElementById("quarto-margin-sidebar");
     const desktop = window.matchMedia(DESKTOP).matches &&
       !document.body.classList.contains("vivax-mobile-device");
-    if (desktop && margin) {
-      margin.append(panel);
-      panel.classList.add("country-contact-panel--margin");
-    } else {
-      marker.after(panel);
-      panel.classList.remove("country-contact-panel--margin");
+
+    if (panel) {
+      let marker = document.getElementById("country-contact-origin");
+      if (!marker) {
+        marker = document.createElement("span");
+        marker.id = "country-contact-origin";
+        marker.hidden = true;
+        panel.before(marker);
+      }
+      if (desktop && margin) {
+        margin.append(panel);
+        panel.classList.add("country-contact-panel--margin");
+      } else {
+        marker.after(panel);
+        panel.classList.remove("country-contact-panel--margin");
+      }
+    }
+
+    if (fallback && desktop && margin) {
+      margin.append(fallback);
+    } else if (fallback) {
+      const titleBlock = document.getElementById("title-block-header");
+      if (titleBlock) titleBlock.after(fallback);
     }
   }
 
