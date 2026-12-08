@@ -250,43 +250,34 @@ Case Management Data is never updated from APLMA.
 ## Local PAHO import boundary
 
 [`scripts/sync_paho_raw_import.R`](../scripts/sync_paho_raw_import.R) provides
-the equivalent local review workflow for PAHO's public Malaria Indicators
+the equivalent local import workflow for PAHO's public Malaria Indicators
 Tableau dashboard. Run:
 
 ```powershell
 Rscript scripts/sync_paho_raw_import.R
 ```
 
-The script obtains a fresh PAHO trusted Tableau session, selects
-`2. Total cases Table`, automatically generates the dashboard's PDF export,
-and downloads the companion CSV through a separate authenticated Tableau
-session. It validates the expected countries, country-year keys, year range,
-latest-year completeness, non-negative values, PDF signature, and PDF page
-count before retaining any output.
+The script obtains a fresh PAHO trusted Tableau session, opens Tab 27
+(`Total malaria cases by species, country and year, 2024`), and downloads the
+active worksheet's CSV through that authenticated browser session. It keeps
+only the `P. vivax` measure, excludes PAHO's `All` aggregate row, and writes
+exactly two columns: `Country` and `P.vivax`.
 
-It creates three gitignored local files:
+It creates one gitignored local file:
 
-- `data/paho_raw_import_latest.csv` - all available country-year values in a
-  paste-ready format for a separate `PAHO Raw Import` Google Sheet tab.
-- `data/paho_latest_total_cases_review.csv` - the latest available value for
-  each of the 16 represented countries, with an explicit metric warning.
-- `data/paho_total_cases_latest.pdf` - the exact PAHO Tab 2 PDF snapshot used
-  for human review and provenance.
+- `data/paho_raw_import_latest.csv` - the 21 country-level P. vivax values for
+  2024, ready to paste into the separate `PAHO Raw Import` Google Sheet tab.
 
-For a faster CSV-only diagnostic run, use:
-
-```powershell
-Rscript scripts/sync_paho_raw_import.R --skip-pdf
-```
+The script validates the Tab 27 title and year, expected country coverage,
+unique country rows, non-negative values, exact two-column output schema, and
+agreement between the country-level sum and PAHO's `All` P. vivax aggregate.
+PAHO source blanks remain blank rather than being silently converted to zero.
 
 Microsoft Edge or Google Chrome must be installed. If neither is in its usual
 Windows location, set the `PAHO_BROWSER` environment variable to the browser
 executable before running the script.
 
-PAHO Tab 2 reports **total confirmed malaria cases across all species**. These
-values are not interchangeable with P. vivax case counts and must not
-overwrite `2023 Case Numbers`, `2024 Case Numbers`, or `2025 Case Numbers` in
-Characteristic Data. The PAHO outputs therefore remain review-only until a
-separate repository field and an approved Google Sheet mapping are defined.
-Like the APLMA tool, this script contains no Google credentials and never edits
-a Google Sheet, repository production dataset, or deployed website.
+After review, paste the CSV into `PAHO Raw Import`; the sheet-side mapping can
+use these values for the relevant South American countries' `2024 Case
+Numbers`. Like the APLMA tool, this script contains no Google credentials and
+never edits a Google Sheet, repository production dataset, or deployed website.
