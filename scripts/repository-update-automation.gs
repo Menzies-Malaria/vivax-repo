@@ -9,8 +9,8 @@
  *
  * The workflow deliberately uses header names and stable Record IDs rather
  * than fixed column numbers. A submission becomes one Change Log row per
- * proposed field change. Only an explicitly approved, public Change Log row is
- * allowed to update a public prototype data tab.
+ * proposed field change. Only an explicitly approved row with public-display
+ * permission is allowed to update a public prototype data tab.
  */
 
 const REPOSITORY_AUTOMATION = Object.freeze({
@@ -25,6 +25,10 @@ const REPOSITORY_AUTOMATION = Object.freeze({
     "Case Data for Prototype",
     "Case Mgmt Data Points for Prototype"
   ],
+  // The overwrite target is currently the prototype dataset only. Keep
+  // production publication disabled until a separate production-data apply
+  // path has been reviewed and tested.
+  productionPublicationEnabled: false,
   timezone: "Australia/Sydney"
 });
 
@@ -42,6 +46,11 @@ const CHANGE_LOG_SOURCE_TYPES = Object.freeze([
   "Programme confirmation",
   "Published research",
   "Other"
+]);
+
+const PUBLICATION_PERMISSIONS = Object.freeze([
+  "Public display permitted",
+  "Internal only"
 ]);
 
 // Exact mappings only. Add a new entry deliberately when Form wording changes;
@@ -66,17 +75,17 @@ const CHANGE_LOG_HEADERS = Object.freeze([
   "Public Summary",
   "Source Type",
   "Public Source Link",
-  "Visibility",
-  "Review Status",
-  "Reviewed By",
-  "Reviewed At",
+  "Publication Permission",
   "Internal Notes",
-  "Apply Status",
-  "Applied At",
-  "Error Message",
   "Published Date",
   "Publish on Production Website",
-  "Publish on Prototype Website"
+  "Publish on Prototype Website",
+  "Reviewer Name",
+  "Review Status",
+  "Reviewed At",
+  "Apply Status",
+  "Applied At",
+  "Error Message"
 ]);
 
 const VERSION_HISTORY_HEADERS = Object.freeze([
@@ -96,13 +105,30 @@ const VERSION_HISTORY_HEADERS = Object.freeze([
   "Applied At",
   "Source Type",
   "Public Source Link",
-  "Reviewed By",
+  "Reviewer Name",
   "Public Summary",
-  "Visibility",
+  "Publication Permission",
   "Published Date",
   "Publish on Production Website",
   "Publish on Prototype Website"
 ]);
+
+// These fields may be corrected after a change has been applied. They update
+// the existing Version History row but never write to the dataset again.
+const APPLIED_METADATA_TO_HISTORY = Object.freeze({
+  "Effective Date": "Effective Date",
+  "Public Summary": "Public Summary",
+  "Source Type": "Source Type",
+  "Public Source Link": "Public Source Link",
+  "Reviewer Name": "Reviewer Name",
+  "Published Date": "Published Date",
+  "Publish on Production Website": "Publish on Production Website",
+  "Publish on Prototype Website": "Publish on Prototype Website"
+});
+
+// Internal Notes may still be amended after application, but the notes are
+// deliberately not copied into the public-facing Version History dataset.
+const APPLIED_LOCAL_METADATA_HEADERS = Object.freeze(["Internal Notes"]);
 
 const QUESTIONS = Object.freeze({
   timestamp: "Timestamp",
@@ -164,6 +190,9 @@ function validateRepositoryAutomation() {
   assertUniqueHeaders_(submissions);
   assertExactHeaders_(changeLog, CHANGE_LOG_HEADERS);
   assertExactHeaders_(history, VERSION_HISTORY_HEADERS);
+  assertAllowedColumnValues_(changeLog, "Publication Permission", PUBLICATION_PERMISSIONS);
+  assertAllowedColumnValues_(history, "Publication Permission", PUBLICATION_PERMISSIONS);
+  assertUniqueHistoryChangeIds_(history);
   assertUniqueRecordIds_(characteristic);
   assertUniqueRecordIds_(caseManagement);
 
@@ -269,7 +298,7 @@ function processSubmissionRow_(rowNumber) {
       row["Public Summary"] = common.publicSummary || ("Update to " + change.field + ".");
       row["Source Type"] = common.sourceType;
       row["Public Source Link"] = change.sourceLink || common.sourceLink;
-      row["Visibility"] = change.visibility;
+      row["Publication Permission"] = change.publicationPermission;
       row["Review Status"] = "Pending";
       row["Internal Notes"] = common.internalNotes;
       row["Apply Status"] = "Not Applied";
@@ -291,23 +320,91 @@ function processSubmissionRow_(rowNumber) {
   }
 }
 
-/** Installable edit trigger. Approval must be the reviewer's last edit. */
+/**
+ * Installable edit trigger for approvals and post-application metadata fixes.
+ * Approval must be the reviewer's last edit.
+ */
 function handleChangeLogReview(event) {
   if (!event || !event.range || event.range.getNumRows() !== 1 || event.range.getNumColumns() !== 1) {
     return;
   }
 
   const sheet = event.range.getSheet();
-  if (sheet.getName() !== REPOSITORY_AUTOMATION.changeLogSheet || event.range.getRow() < 2) {
+  const rowNumber = event.range.getRow();
+  if (sheet.getName() !== REPOSITORY_AUTOMATION.changeLogSheet || rowNumber < 2) {
+    return;
+  }
+
+  const editedHeader = String(sheet.getRange(1, event.range.getColumn()).getValue());
+  const item = rowObject_(sheet, rowNumber);
+  const wasAppliedStatusEdit = editedHeader === "Apply Status" && String(event.oldValue) === "Applied";
+  const history = requireSheet_(SpreadsheetApp.getActive(), REPOSITORY_AUTOMATION.versionHistorySheet);
+  const hasHistory = historyRowsForChangeId_(history, String(item["Change ID"])).length > 0;
+  const isApplied = String(item["Apply Status"]) === "Applied" || wasAppliedStatusEdit || hasHistory;
+
+  if (isApplied) {
+    if (Object.prototype.hasOwnProperty.call(APPLIED_METADATA_TO_HISTORY, editedHeader)) {
+      try {
+        syncAppliedChangeMetadata_(rowNumber);
+        setChangeLogError_(sheet, rowNumber, "");
+        showChangeLogToast_(
+          "Version History metadata was updated. The dataset value was not applied again.",
+          "Metadata synchronised"
+        );
+      } catch (error) {
+        revertSingleCellEdit_(event, editedHeader);
+        setChangeLogError_(sheet, rowNumber, error.message);
+        showChangeLogToast_(error.message, "Metadata not changed");
+      }
+      return;
+    }
+
+    if (APPLIED_LOCAL_METADATA_HEADERS.indexOf(editedHeader) !== -1) {
+      return;
+    }
+
+    revertSingleCellEdit_(event, editedHeader);
+    const appliedMessage =
+      "This row has already been applied. Create a new Change Log row for a substantive correction; only approved metadata fields and Internal Notes may be amended here.";
+    setChangeLogError_(sheet, rowNumber, appliedMessage);
+    showChangeLogToast_(appliedMessage, "Applied row protected");
     return;
   }
 
   const headers = headerMap_(sheet);
-  if (event.range.getColumn() !== headers["Review Status"] || String(event.value) !== "Approved") {
+  if (
+    event.range.getColumn() === headers["Review Status"] &&
+    ["Rejected", "Awaiting clarification"].indexOf(String(event.value)) !== -1
+  ) {
+    const decisionErrors = [];
+    if (isBlank_(item["Reviewer Name"])) {
+      decisionErrors.push("Reviewer Name");
+    }
+    if (isBlank_(item["Internal Notes"])) {
+      decisionErrors.push("Internal Notes");
+    }
+    if (decisionErrors.length) {
+      sheet.getRange(rowNumber, headers["Review Status"]).setValue("Pending");
+      const message = "Complete before recording this review decision: " + decisionErrors.join(", ") + ".";
+      setChangeLogError_(sheet, rowNumber, message);
+      showChangeLogToast_(message, "Review decision not recorded");
+    } else {
+      sheet.getRange(rowNumber, headers["Reviewed At"]).setValue(new Date());
+      sheet.getRange(rowNumber, headers["Apply Status"]).setValue("Not Applied");
+      sheet.getRange(rowNumber, headers["Applied At"]).clearContent();
+      setChangeLogError_(sheet, rowNumber, "");
+    }
     return;
   }
-
-  applyChangeLogRow_(event.range.getRow());
+  if (event.range.getColumn() === headers["Review Status"] && String(event.value) === "Pending") {
+    sheet.getRange(rowNumber, headers["Reviewed At"]).clearContent();
+    sheet.getRange(rowNumber, headers["Applied At"]).clearContent();
+    setChangeLogResult_(sheet, rowNumber, "Not Applied", "", "");
+    return;
+  }
+  if (event.range.getColumn() === headers["Review Status"] && String(event.value) === "Approved") {
+    applyChangeLogRow_(rowNumber);
+  }
 }
 
 /** Apply all approved rows that have not yet been applied. */
@@ -330,14 +427,33 @@ function applyChangeLogRow_(rowNumber) {
     const history = requireSheet_(spreadsheet, REPOSITORY_AUTOMATION.versionHistorySheet);
     const item = rowObject_(changeLog, rowNumber);
 
-    if (String(item["Apply Status"]) === "Applied") {
-      return;
-    }
     if (String(item["Review Status"]) !== "Approved") {
       return;
     }
-    if (String(item["Visibility"]) !== "Public") {
-      setChangeLogResult_(changeLog, rowNumber, "Not Applied", "", "Non-public values are not written to public prototype data tabs.");
+
+    const existingHistoryRows = historyRowsForChangeId_(history, String(item["Change ID"]));
+    if (existingHistoryRows.length > 0) {
+      const historyHeaders = headerMap_(history);
+      const appliedAt = history.getRange(existingHistoryRows[0], historyHeaders["Applied At"]).getValue();
+      const message = existingHistoryRows.length === 1
+        ? "Already applied; no data was written again."
+        : "Duplicate Version History rows exist for this Change ID; no data was written again.";
+      setChangeLogResult_(changeLog, rowNumber, "Applied", appliedAt, message);
+      return;
+    }
+    if (String(item["Apply Status"]) === "Applied") {
+      rejectChangeLogApproval_(
+        changeLog,
+        rowNumber,
+        "Failed",
+        "Apply Status says Applied but no matching Version History row exists. Resolve this inconsistency before approval."
+      );
+      return;
+    }
+
+    const approvalErrors = validatePendingApproval_(item);
+    if (approvalErrors.length) {
+      rejectChangeLogApproval_(changeLog, rowNumber, "Not Applied", approvalErrors.join(" "));
       return;
     }
 
@@ -395,9 +511,9 @@ function applyChangeLogRow_(rowNumber) {
       historyItem["Applied At"] = now;
       historyItem["Source Type"] = item["Source Type"];
       historyItem["Public Source Link"] = item["Public Source Link"];
-      historyItem["Reviewed By"] = item["Reviewed By"];
+      historyItem["Reviewer Name"] = item["Reviewer Name"];
       historyItem["Public Summary"] = item["Public Summary"];
-      historyItem["Visibility"] = item["Visibility"];
+      historyItem["Publication Permission"] = item["Publication Permission"];
       historyItem["Published Date"] = publishedDate;
       historyItem["Publish on Production Website"] = booleanValue_(item["Publish on Production Website"]);
       historyItem["Publish on Prototype Website"] = booleanValue_(item["Publish on Prototype Website"]);
@@ -418,10 +534,141 @@ function applyChangeLogRow_(rowNumber) {
       changeLog.getRange(rowNumber, changeHeaders["Applied At"]).setValue(now);
       changeLog.getRange(rowNumber, changeHeaders["Published Date"]).setValue(publishedDate);
       setChangeLogResult_(changeLog, rowNumber, "Applied", now, "");
+      showChangeLogToast_(
+        item["Change ID"] + " was applied and recorded in Version History.",
+        "Change applied"
+      );
     } catch (error) {
-      setChangeLogResult_(changeLog, rowNumber, "Failed", "", error.message);
-      throw error;
+      const persistedHistoryRows = historyRowsForChangeId_(history, String(item["Change ID"]));
+      if (persistedHistoryRows.length > 0) {
+        const historyHeaders = headerMap_(history);
+        const appliedAt = history.getRange(persistedHistoryRows[0], historyHeaders["Applied At"]).getValue();
+        setChangeLogResult_(
+          changeLog,
+          rowNumber,
+          "Applied",
+          appliedAt,
+          "The data and Version History were applied, but finalising the Change Log encountered an error: " + error.message
+        );
+      } else {
+        rejectChangeLogApproval_(changeLog, rowNumber, "Failed", error.message);
+      }
+      console.error(error);
     }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Validate all information required before an approval is allowed to mutate a
+ * prototype dataset. Optional dates and source links are intentionally not
+ * required.
+ */
+function validatePendingApproval_(item) {
+  const requiredHeaders = [
+    "Submission ID",
+    "Change ID",
+    "Country",
+    "Dataset",
+    "Record ID",
+    "Target Record",
+    "Field Name",
+    "Change Action",
+    "Public Summary",
+    "Source Type",
+    "Publication Permission",
+    "Reviewer Name"
+  ];
+  const missing = requiredHeaders.filter(function(header) { return isBlank_(item[header]); });
+  const errors = [];
+  if (missing.length) {
+    errors.push("Complete before approval: " + missing.join(", ") + ".");
+  }
+
+  const dataset = String(item["Dataset"]);
+  if (!isBlank_(dataset) && ["Characteristic Data", "Case Management Data"].indexOf(dataset) === -1) {
+    errors.push("Dataset must be Characteristic Data or Case Management Data.");
+  }
+
+  const action = String(item["Change Action"]);
+  if (!isBlank_(action) && ["Update", "Clear existing value"].indexOf(action) === -1) {
+    errors.push("Change Action must be Update or Clear existing value.");
+  }
+  if (action === "Update" && isBlank_(item["Proposed Value"])) {
+    errors.push("Proposed Value is required for Update; use Clear existing value to remove data.");
+  }
+
+  const sourceType = String(item["Source Type"]);
+  if (!isBlank_(sourceType) && CHANGE_LOG_SOURCE_TYPES.indexOf(sourceType) === -1) {
+    errors.push("Source Type is not one of the supported exact values.");
+  }
+  const publicationPermission = String(item["Publication Permission"]);
+  if (!isBlank_(publicationPermission) && PUBLICATION_PERMISSIONS.indexOf(publicationPermission) === -1) {
+    errors.push("Publication Permission is not one of the supported exact values.");
+  }
+  if (publicationPermission === "Internal only") {
+    if (isBlank_(item["Internal Notes"])) {
+      errors.push("Add Internal Notes for an Internal only record.");
+    }
+    errors.push("Internal only records cannot overwrite a public website dataset.");
+  }
+  if (
+    !booleanValue_(item["Publish on Production Website"]) &&
+    !booleanValue_(item["Publish on Prototype Website"])
+  ) {
+    errors.push("Select at least one website publication option before approval.");
+  }
+  if (!REPOSITORY_AUTOMATION.productionPublicationEnabled && booleanValue_(item["Publish on Production Website"])) {
+    errors.push("Production publication is not enabled during the prototype pilot.");
+  }
+  return errors;
+}
+
+/**
+ * Synchronise the editable publication metadata of an applied Change Log row
+ * with its one existing Version History row. This never touches either data
+ * tab and therefore cannot apply the substantive change twice.
+ */
+function syncAppliedChangeMetadata_(rowNumber) {
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
+  try {
+    const spreadsheet = SpreadsheetApp.getActive();
+    const changeLog = requireSheet_(spreadsheet, REPOSITORY_AUTOMATION.changeLogSheet);
+    const history = requireSheet_(spreadsheet, REPOSITORY_AUTOMATION.versionHistorySheet);
+    const item = rowObject_(changeLog, rowNumber);
+    const changeId = String(item["Change ID"]);
+    const historyRows = historyRowsForChangeId_(history, changeId);
+
+    if (historyRows.length !== 1) {
+      throw new Error(
+        historyRows.length === 0
+          ? "No Version History row was found for Change ID " + changeId + "."
+          : "More than one Version History row uses Change ID " + changeId + "; resolve the duplicate before synchronising metadata."
+      );
+    }
+    if (isBlank_(item["Public Summary"])) {
+      throw new Error("Public Summary cannot be blank on an applied change.");
+    }
+    if (isBlank_(item["Reviewer Name"])) {
+      throw new Error("Reviewer Name cannot be blank on an applied change.");
+    }
+    if (CHANGE_LOG_SOURCE_TYPES.indexOf(String(item["Source Type"])) === -1) {
+      throw new Error("Source Type is not one of the supported exact values.");
+    }
+    if (!REPOSITORY_AUTOMATION.productionPublicationEnabled && booleanValue_(item["Publish on Production Website"])) {
+      throw new Error("Production publication is not enabled during the prototype pilot.");
+    }
+
+    const historyHeaders = headerMap_(history);
+    Object.keys(APPLIED_METADATA_TO_HISTORY).forEach(function(changeHeader) {
+      const historyHeader = APPLIED_METADATA_TO_HISTORY[changeHeader];
+      const value = changeHeader.indexOf("Publish on ") === 0
+        ? booleanValue_(item[changeHeader])
+        : item[changeHeader];
+      history.getRange(historyRows[0], historyHeaders[historyHeader]).setValue(value);
+    });
   } finally {
     lock.releaseLock();
   }
@@ -501,16 +748,16 @@ function proposedChanges_(response) {
     if (isBlank_(value)) {
       return;
     }
-    let visibility = visibilityValue_(responseValue_(response, mapping.visibilityQuestion));
+    let publicationPermission = publicationPermissionValue_(responseValue_(response, mapping.visibilityQuestion));
     if (mapping.contact && !/^yes\b/i.test(String(responseValue_(response, QUESTIONS.contactConsent)))) {
-      visibility = "Internal";
+      publicationPermission = "Internal only";
     }
     changes.push({
       dataset: mapping.dataset,
       field: mapping.field,
       target: mapping.target,
       value: value,
-      visibility: visibility,
+      publicationPermission: publicationPermission,
       sourceLink: mapping.sourceLink ? value : ""
     });
   });
@@ -532,7 +779,7 @@ function addNextPolicyChange_(changes, response) {
     field: "Next policy update (Y/N, Year)",
     target: "case-base",
     value: value,
-    visibility: visibilityValue_(responseValue_(response, QUESTIONS.documentVisibility)),
+    publicationPermission: publicationPermissionValue_(responseValue_(response, QUESTIONS.documentVisibility)),
     sourceLink: ""
   });
 }
@@ -573,7 +820,7 @@ function addRegimenChanges_(changes, response) {
   definitions.forEach(function(definition) {
     const regimen = responseValue_(response, definition.question);
     const detail = responseValue_(response, definition.detail);
-    const visibility = visibilityValue_(responseValue_(response, QUESTIONS.radicalVisibility));
+    const publicationPermission = publicationPermissionValue_(responseValue_(response, QUESTIONS.radicalVisibility));
 
     if (!isBlank_(regimen)) {
       const selected = String(regimen).split(",").map(function(value) {
@@ -585,7 +832,7 @@ function addRegimenChanges_(changes, response) {
           field: optionToField[option],
           target: definition.target,
           value: selected.indexOf(option) !== -1 ? "Yes" : "No",
-          visibility: visibility,
+          publicationPermission: publicationPermission,
           sourceLink: ""
         });
       });
@@ -597,7 +844,7 @@ function addRegimenChanges_(changes, response) {
         field: "Policy on PQ",
         target: definition.target,
         value: detail,
-        visibility: visibility,
+        publicationPermission: publicationPermission,
         sourceLink: ""
       });
     }
@@ -763,15 +1010,12 @@ function submissionId_(timestamp, rowNumber) {
   return "SUB-" + stamp + "-R" + rowNumber;
 }
 
-function visibilityValue_(answer) {
+function publicationPermissionValue_(answer) {
   const value = String(answer || "").toLowerCase();
   if (value.indexOf("public") !== -1 || /^yes\b/.test(value)) {
-    return "Public";
+    return "Public display permitted";
   }
-  if (value.indexOf("partner") !== -1) {
-    return "Partner-only";
-  }
-  return "Internal";
+  return "Internal only";
 }
 
 function datasetSheet_(spreadsheet, dataset) {
@@ -898,6 +1142,37 @@ function assertUniqueRecordIds_(sheet) {
   }
 }
 
+function assertAllowedColumnValues_(sheet, header, allowedValues) {
+  const column = headerMap_(sheet)[header];
+  if (!column || sheet.getLastRow() < 2) {
+    return;
+  }
+  const values = sheet.getRange(2, column, sheet.getLastRow() - 1, 1)
+    .getValues().flat().map(String).filter(function(value) { return !isBlank_(value); });
+  const invalid = unique_(values.filter(function(value) {
+    return allowedValues.indexOf(value) === -1;
+  }));
+  if (invalid.length) {
+    throw new Error(
+      sheet.getName() + " has unsupported " + header + " values: " + invalid.join(", ") +
+      ". Migrate them to: " + allowedValues.join(" or ") + "."
+    );
+  }
+}
+
+function assertUniqueHistoryChangeIds_(sheet) {
+  const column = headerMap_(sheet)["Change ID"];
+  if (!column || sheet.getLastRow() < 2) {
+    return;
+  }
+  const values = sheet.getRange(2, column, sheet.getLastRow() - 1, 1)
+    .getValues().flat().map(String).filter(function(value) { return !isBlank_(value); });
+  const duplicates = values.filter(function(value, index) { return values.indexOf(value) !== index; });
+  if (duplicates.length) {
+    throw new Error("Version History has duplicate Change IDs: " + unique_(duplicates).join(", "));
+  }
+}
+
 function findUniqueRow_(sheet, column, value) {
   if (!value || sheet.getLastRow() < 2) {
     return 0;
@@ -919,6 +1194,62 @@ function changeLogContainsSubmission_(sheet, submissionId) {
   }
   return sheet.getRange(2, column, sheet.getLastRow() - 1, 1)
     .getValues().flat().map(String).indexOf(submissionId) !== -1;
+}
+
+function historyRowsForChangeId_(sheet, changeId) {
+  if (isBlank_(changeId)) {
+    return [];
+  }
+  const column = headerMap_(sheet)["Change ID"];
+  if (!column || sheet.getLastRow() < 2) {
+    return [];
+  }
+  const values = sheet.getRange(2, column, sheet.getLastRow() - 1, 1).getValues().flat().map(String);
+  const rows = [];
+  values.forEach(function(value, index) {
+    if (value === changeId) {
+      rows.push(index + 2);
+    }
+  });
+  return rows;
+}
+
+function rejectChangeLogApproval_(sheet, row, applyStatus, message) {
+  const headers = headerMap_(sheet);
+  sheet.getRange(row, headers["Review Status"]).setValue("Pending");
+  sheet.getRange(row, headers["Reviewed At"]).clearContent();
+  sheet.getRange(row, headers["Applied At"]).clearContent();
+  setChangeLogResult_(sheet, row, applyStatus, "", message);
+  showChangeLogToast_(message, "Approval not applied");
+}
+
+function revertSingleCellEdit_(event, editedHeader) {
+  if (editedHeader === "Publish on Production Website" || editedHeader === "Publish on Prototype Website") {
+    event.range.setValue(booleanValue_(event.oldValue));
+    return;
+  }
+  if (typeof event.oldValue === "undefined") {
+    event.range.clearContent();
+  } else {
+    event.range.setValue(event.oldValue);
+  }
+}
+
+function setChangeLogError_(sheet, row, message) {
+  const column = headerMap_(sheet)["Error Message"];
+  if (column) {
+    sheet.getRange(row, column).setValue(message || "");
+  }
+}
+
+function showChangeLogToast_(message, title) {
+  try {
+    SpreadsheetApp.getActive().toast(String(message), title || "Repository automation", 8);
+  } catch (error) {
+    // Toasts are reviewer feedback only and must never determine whether a
+    // data transaction succeeds.
+    console.warn(error);
+  }
 }
 
 function setChangeLogResult_(sheet, row, status, appliedAt, error) {
